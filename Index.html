@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="bn" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>কাজকর্ম — স্মার্ট টাস্ক ম্যানেজার</title>
+    
+    <!-- Google Fonts: Hind Siliguri (Bengali) & Inter (English/Numbers) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Tailwind Configuration -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Hind Siliguri"', '"Inter"', 'sans-serif'],
+                        mono: ['"Inter"', 'monospace'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    },
+                    boxShadow: {
+                        'soft': '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
+                        'glow': '0 0 20px rgba(99, 102, 241, 0.25)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Scrollbar & Micro-interactions */
+        body {
+            font-family: 'Hind Siliguri', 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Custom Animated Checkbox */
+        .task-checkbox {
+            appearance: none;
+            -webkit-appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 7px;
+            border: 2px solid #cbd5e1;
+            display: inline-grid;
+            place-content: center;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            flex-shrink: 0;
+        }
+        .dark .task-checkbox {
+            border-color: #475569;
+        }
+        .task-checkbox:hover {
+            border-color: #6366f1;
+            transform: scale(1.06);
+        }
+        .task-checkbox:checked {
+            background-color: #10b981;
+            border-color: #10b981;
+            animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .task-checkbox::before {
+            content: "";
+            width: 11px;
+            height: 11px;
+            transform: scale(0);
+            transition: 0.15s transform ease-in-out;
+            box-shadow: inset 1em 1em white;
+            clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+        }
+        .task-checkbox:checked::before {
+            transform: scale(1);
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.8); }
+            50% { transform: scale(1.18); }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes slideUpFade {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .task-item-enter {
+            animation: slideUpFade 0.28s ease-out forwards;
+        }
+
+        /* Drag & Drop Visual Feedback */
+        .dragging {
+            opacity: 0.5;
+            transform: scale(0.99);
+        }
+        .drag-over {
+            border-top: 2px solid #6366f1 !important;
+        }
+
+        /* Custom Thin Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.35);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.55);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-300 antialiased selection:bg-brand-500 selection:text-white">
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-30 hidden lg:hidden transition-opacity"></div>
+
+    <div class="min-h-screen flex flex-col lg:flex-row max-w-[1600px] mx-auto">
+        
+        <!-- ==================== LEFT NAVIGATION SIDEBAR ==================== -->
+        <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-72 bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col justify-between p-5 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out">
+            
+            <!-- Top Brand & Navigation -->
+            <div class="space-y-6 overflow-y-auto pr-1">
+                <!-- Custom SVG Brand Logo -->
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-500 to-purple-600 flex items-center justify-center shadow-glow text-white">
+                            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M9 11l3 3L22 4"/>
+                                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <h1 class="text-xl font-bold tracking-tight bg-gradient-to-r from-slate-900 to-slate-600 dark:from-white dark:to-slate-300 bg-clip-text text-transparent">কাজকর্ম</h1>
+                            <p class="text-xs text-slate-400 dark:text-slate-500 font-medium">স্মার্ট ডেইলি প্ল্যানার</p>
+                        </div>
+                    </div>
+                    <button onclick="toggleSidebar(false)" class="lg:hidden p-2 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <!-- Smart Views Section -->
+                <div>
+                    <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2">স্মার্ট ভিউ</p>
+                    <nav class="space-y-1" id="smartFilters">
+                        <button onclick="setFilter('all')" data-filter="all" class="filter-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                            <span class="flex items-center gap-3">
+                                <i data-lucide="layers" class="w-4 h-4 text-brand-500"></i>
+                                সব কাজ
+                            </span>
+                            <span id="count-all" class="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span>
+                        </button>
+
+                        <button onclick="setFilter('today')" data-filter="today" class="filter-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                            <span class="flex items-center gap-3">
+                                <i data-lucide="sun" class="w-4 h-4 text-amber-500"></i>
+                                আজকের কাজ
+                            </span>
+                            <span id="count-today" class="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span>
+                        </button>
+
+                        <button onclick="setFilter('important')" data-filter="important" class="filter-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                            <span class="flex items-center gap-3">
+                                <i data-lucide="star" class="w-4 h-4 text-rose-500"></i>
+                                গুরুত্বপূর্ণ
+                            </span>
+                            <span id="count-important" class="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span>
+                        </button>
+
+                        <button onclick="setFilter('completed')" data-filter="completed" class="filter-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                            <span class="flex items-center gap-3">
+                                <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-500"></i>
+                                সম্পন্ন হয়েছে
+                            </span>
+                            <span id="count-completed" class="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span>
+                        </button>
+                    </nav>
+                </div>
+
+                <!-- Categories Section -->
+                <div>
+                    <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2">ক্যাটাগরি সমূহ</p>
+                    <nav class="space-y-1">
+                        <button onclick="setFilter('cat:personal')" data-filter="cat:personal" class="filter-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                            <span class="flex items-center gap-3">
+                                <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 ring-4 ring-indigo-500/15"></span>
+                                ব্যক্তিগত
+                            </span>
+                            <span id="count-personal" class="text-xs font-mono text-slate-400">0</span>
+                        </button>
+
+                        <button onclick="setFilter('cat:work')" data-filter="cat:work" class="filter-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                            <span class="flex items-center gap-3">
+                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15"></span>
+                                অফিস / কাজ
+                            </span>
+                            <span id="count-work" class="text-xs font-mono text-slate-400">0</span>
+                        </button>
+
+                        <button onclick="setFilter('cat:study')" data-filter="cat:study" class="filter-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                            <span class="flex items-center gap-3">
+                                <span class="w-2.5 h-2.5 rounded-full bg-amber-500 ring-4 ring-amber-500/15"></span>
+                                পড়াশোনা
+                            </span>
+                            <span id="count-study" class="text-xs font-mono text-slate-400">0</span>
+                        </button>
+
+                        <button onclick="setFilter('cat:shopping')" data-filter="cat:shopping" class="filter-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                            <span class="flex items-center gap-3">
+                                <span class="w-2.5 h-2.5 rounded-full bg-pink-500 ring-4 ring-pink-500/15"></span>
+                                বাজার / কেনাকাটা
+                            </span>
+                            <span id="count-shopping" class="text-xs font-mono text-slate-400">0</span>
+                        </button>
+                    </nav>
+                </div>
+            </div>
+
+            <!-- Sidebar Bottom: Theme Toggle & Storage Info -->
+            <div class="pt-4 border-t border-slate-200/80 dark:border-slate-800/80 space-y-3">
+                <div class="flex items-center justify-between bg-slate-100/80 dark:bg-slate-800/70 p-2 rounded-xl">
+                    <span class="text-xs font-medium text-slate-600 dark:text-slate-300 pl-2 flex items-center gap-2">
+                        <i id="themeIcon" data-lucide="moon" class="w-4 h-4 text-brand-500"></i>
+                        <span id="themeLabel">ডার্ক মোড</span>
+                    </span>
+                    <button id="themeToggleBtn" onclick="toggleTheme()" aria-label="Toggle Dark Mode" class="relative inline-flex h-6 w-11 items-center rounded-full bg-slate-300 dark:bg-brand-600 transition-colors duration-300">
+                        <span id="themeToggleKnob" class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-300 translate-x-1 dark:translate-x-6"></span>
+                    </button>
+                </div>
+                <p class="text-[11px] text-center text-slate-400 dark:text-slate-500">
+                    আপনার সব তথ্য ব্রাউজারে নিরাপদে সংরক্ষিত থাকে
+                </p>
+            </div>
+        </aside>
+
+        <!-- ==================== MAIN WORKSPACE ==================== -->
+        <main class="flex-1 flex flex-col min-w-0">
+            
+            <!-- Top Glass Header -->
+            <header class="sticky top-0 z-20 bg-slate-50/80 dark:bg-slate-950/80 backdrop-blur-xl border-b border-slate-200/70 dark:border-slate-800/70 px-4 sm:px-8 py-4">
+                <div class="max-w-4xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    
+                    <!-- Left: Mobile Menu Trigger + Greeting & Date -->
+                    <div class="flex items-center gap-3">
+                        <button onclick="toggleSidebar(true)" class="lg:hidden p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 shadow-xs">
+                            <i data-lucide="menu" class="w-5 h-5"></i>
+                        </button>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h2 id="viewTitle" class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">সব কাজ</h2>
+                                <span id="activeFilterBadge" class="hidden text-xs font-medium px-2.5 py-0.5 rounded-full bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">ফিল্টার</span>
+                            </div>
+                            <p id="currentDateDisplay" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">লোড হচ্ছে...</p>
+                        </div>
+                    </div>
+
+                    <!-- Right: Search & Sort Controls -->
+                    <div class="flex items-center gap-2.5">
+                        <!-- Search Input -->
+                        <div class="relative flex-1 sm:w-60">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                            <input type="text" id="searchInput" oninput="renderTasks()" placeholder="কাজ খুঁজুন..." class="w-full pl-9 pr-8 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500/40 focus:border-brand-500 transition-all placeholder:text-slate-400">
+                            <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                                <i data-lucide="x-circle" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <!-- Sort Dropdown -->
+                        <div class="relative">
+                            <select id="sortSelect" onchange="renderTasks()" aria-label="Sort Tasks" class="appearance-none bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-sm rounded-xl pl-3 pr-8 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500/40 cursor-pointer">
+                                <option value="manual">নিজস্ব ক্রম</option>
+                                <option value="newest">নতুন আগে</option>
+                                <option value="priority">গুরুত্ব (উচ্চ)</option>
+                                <option value="dueDate">তারিখ অনুযায়ী</option>
+                            </select>
+                            <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Main Content Container -->
+            <div class="flex-1 px-4 sm:px-8 py-6">
+                <div class="max-w-4xl mx-auto space-y-6">
+
+                    <!-- ==================== PRODUCTIVITY DASHBOARD / PROGRESS CARD ==================== -->
+                    <section class="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-soft flex flex-col sm:flex-row items-center justify-between gap-4">
+                        <div class="flex items-center gap-4 w-full sm:w-auto">
+                            <!-- Circular SVG Progress Ring -->
+                            <div class="relative w-16 h-16 flex-shrink-0">
+                                <svg class="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+                                    <circle cx="32" cy="32" r="26" stroke-width="6" fill="none" class="stroke-slate-100 dark:stroke-slate-800"></circle>
+                                    <circle id="progressRing" cx="32" cy="32" r="26" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="163.36" stroke-dashoffset="163.36" class="stroke-brand-500 transition-all duration-700 ease-out"></circle>
+                                </svg>
+                                <span id="progressPercentText" class="absolute inset-0 flex items-center justify-center text-sm font-bold font-mono text-slate-800 dark:text-white">0%</span>
+                            </div>
+
+                            <div>
+                                <h3 id="motivationText" class="font-semibold text-base text-slate-800 dark:text-slate-100">আজকের লক্ষ্য পূরণে এগিয়ে যান!</h3>
+                                <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                                    মোট <span id="statTotal" class="font-semibold text-slate-700 dark:text-slate-200 font-mono">0</span>টি কাজের মধ্যে 
+                                    <span id="statCompleted" class="font-semibold text-emerald-600 dark:text-emerald-400 font-mono">0</span>টি সম্পন্ন হয়েছে
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Quick Stat Pills -->
+                        <div class="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-end border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100 dark:border-slate-800">
+                            <div class="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/60 dark:border-amber-500/20 text-center">
+                                <span class="block text-[11px] text-amber-600 dark:text-amber-400 font-medium">বাকি আছে</span>
+                                <span id="statPending" class="text-sm font-bold font-mono text-amber-700 dark:text-amber-300">0</span>
+                            </div>
+                            <div class="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/60 dark:border-emerald-500/20 text-center">
+                                <span class="block text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">সম্পন্ন</span>
+                                <span id="statDoneBadge" class="text-sm font-bold font-mono text-emerald-700 dark:text-emerald-300">0</span>
+                            </div>
+                            <button id="clearCompletedBtn" onclick="clearCompletedTasks()" class="hidden px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 border border-transparent hover:border-rose-200 dark:hover:border-rose-500/20 transition-all flex items-center gap-1.5" title="সম্পন্ন কাজগুলো মুছুন">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                <span>সম্পন্ন মুছুন</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- ==================== RICH TASK CREATION BAR ==================== -->
+                    <section class="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-soft focus-within:ring-2 focus-within:ring-brand-500/30 focus-within:border-brand-500 transition-all">
+                        <form id="addTaskForm" onsubmit="handleAddTask(event)" class="space-y-3">
+                            <!-- Title Input Row -->
+                            <div class="flex items-center gap-3">
+                                <div class="w-6 h-6 rounded-lg bg-brand-50 dark:bg-brand-500/10 text-brand-600 dark:text-brand-400 flex items-center justify-center flex-shrink-0">
+                                    <i data-lucide="plus" class="w-4 h-4"></i>
+                                </div>
+                                <input type="text" id="newTaskTitle" required placeholder="নতুন কাজ যোগ করুন... (যেমন: প্রজেক্ট রিপোর্ট তৈরি করা)" class="w-full bg-transparent text-base font-medium text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none">
+                            </div>
+
+                            <!-- Optional Note Input (Collapsible / Subtle) -->
+                            <div id="noteInputWrapper" class="hidden pl-9">
+                                <input type="text" id="newTaskNote" placeholder="অতিরিক্ত নোট বা বিবরণ লিখুন (ঐচ্ছিক)..." class="w-full bg-slate-50 dark:bg-slate-800/60 text-sm text-slate-600 dark:text-slate-300 px-3 py-1.5 rounded-lg border border-slate-200/70 dark:border-slate-700/70 focus:outline-none focus:border-brand-500">
+                            </div>
+
+                            <!-- Metadata Controls & Submit Button -->
+                            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 pl-0 sm:pl-9">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <!-- Category Selector -->
+                                    <div class="relative">
+                                        <select id="newTaskCategory" aria-label="Category" class="appearance-none bg-slate-100/80 dark:bg-slate-800 hover:bg-slate-200/70 dark:hover:bg-slate-700/80 text-xs font-medium text-slate-700 dark:text-slate-200 rounded-lg pl-2.5 pr-7 py-1.5 cursor-pointer focus:outline-none transition-colors">
+                                            <option value="personal">🟣 ব্যক্তিগত</option>
+                                            <option value="work">🟢 অফিস / কাজ</option>
+                                            <option value="study">🟡 পড়াশোনা</option>
+                                            <option value="shopping">🩷 বাজার / কেনাকাটা</option>
+                                        </select>
+                                        <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                                    </div>
+
+                                    <!-- Priority Selector -->
+                                    <div class="relative">
+                                        <select id="newTaskPriority" aria-label="Priority" class="appearance-none bg-slate-100/80 dark:bg-slate-800 hover:bg-slate-200/70 dark:hover:bg-slate-700/80 text-xs font-medium text-slate-700 dark:text-slate-200 rounded-lg pl-2.5 pr-7 py-1.5 cursor-pointer focus:outline-none transition-colors">
+                                            <option value="medium">⚡ মাঝারি গুরুত্ব</option>
+                                            <option value="high">🔥 উচ্চ গুরুত্ব</option>
+                                            <option value="low">🌱 সাধারণ</option>
+                                        </select>
+                                        <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                                    </div>
+
+                                    <!-- Due Date Quick Selector + Custom Date -->
+                                    <div class="flex items-center bg-slate-100/80 dark:bg-slate-800 rounded-lg px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200">
+                                        <i data-lucide="calendar" class="w-3.5 h-3.5 text-brand-500 mr-1.5"></i>
+                                        <input type="date" id="newTaskDate" aria-label="Due Date" class="bg-transparent text-xs focus:outline-none cursor-pointer dark:[color-scheme:dark]">
+                                    </div>
+
+                                    <!-- Toggle Note Button -->
+                                    <button type="button" onclick="toggleNoteInput()" class="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="নোট যোগ করুন">
+                                        <i data-lucide="file-text" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+
+                                <!-- Submit Button -->
+                                <button type="submit" class="w-full sm:w-auto px-4 py-2 bg-brand-600 hover:bg-brand-700 active:scale-[0.98] text-white text-sm font-semibold rounded-xl shadow-sm shadow-brand-500/25 transition-all flex items-center justify-center gap-1.5">
+                                    <span>যোগ করুন</span>
+                                    <i data-lucide="corner-down-left" class="w-3.5 h-3.5 opacity-80"></i>
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <!-- ==================== TASK LIST CONTAINER ==================== -->
+                    <section aria-label="Task List" class="space-y-2.5" id="taskListContainer">
+                        <!-- Tasks will be dynamically injected here -->
+                    </section>
+
+                    <!-- ==================== EMPTY STATE (CUSTOM SVG ILLUSTRATION) ==================== -->
+                    <div id="emptyState" class="hidden py-14 px-4 text-center bg-white/60 dark:bg-slate-900/40 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl">
+                        <div class="w-28 h-28 mx-auto mb-4 text-brand-500/80">
+                            <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <circle cx="60" cy="60" r="48" class="fill-brand-50 dark:fill-brand-500/10"/>
+                                <rect x="34" y="32" width="52" height="60" rx="8" class="fill-white dark:fill-slate-800 stroke-brand-500" stroke-width="2.5"/>
+                                <path d="M46 50L52 56L64 44" class="stroke-emerald-500" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                                <line x1="70" y1="50" x2="76" y2="50" class="stroke-slate-300 dark:stroke-slate-600" stroke-width="3" stroke-linecap="round"/>
+                                <line x1="46" y1="66" x2="76" y2="66" class="stroke-slate-300 dark:stroke-slate-600" stroke-width="3" stroke-linecap="round"/>
+                                <line x1="46" y1="78" x2="66" y2="78" class="stroke-slate-300 dark:stroke-slate-600" stroke-width="3" stroke-linecap="round"/>
+                            </svg>
+                        </div>
+                        <h3 id="emptyTitle" class="text-lg font-bold text-slate-800 dark:text-slate-100">কোনো কাজ পাওয়া যায়নি!</h3>
+                        <p id="emptySubtitle" class="text-sm text-slate-500 dark:text-slate-400 max-w-sm mx-auto mt-1">উপরের বক্স থেকে আপনার দিনের নতুন কোনো কাজ যোগ করে শুরু করুন।</p>
+                    </div>
+
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ==================== EDIT TASK MODAL ==================== -->
+    <div id="editModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md p-5 sm:p-6 shadow-2xl transform transition-all">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <i data-lucide="edit-3" class="w-5 h-5 text-brand-500"></i>
+                    কাজ সম্পাদনা করুন
+                </h3>
+                <button onclick="closeEditModal()" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="editTaskForm" onsubmit="saveEditedTask(event)" class="mt-4 space-y-4">
+                <input type="hidden" id="editTaskId">
+                
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">কাজের শিরোনাম</label>
+                    <input type="text" id="editTaskTitle" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">বিস্তারিত নোট</label>
+                    <textarea id="editTaskNote" rows="2" placeholder="নোট লিখুন..." class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">ক্যাটাগরি</label>
+                        <select id="editTaskCategory" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none">
+                            <option value="personal">ব্যক্তিগত</option>
+                            <option value="work">অফিস / কাজ</option>
+                            <option value="study">পড়াশোনা</option>
+                            <option value="shopping">বাজার / কেনাকাটা</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">গুরুত্ব (Priority)</label>
+                        <select id="editTaskPriority" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none">
+                            <option value="high">উচ্চ গুরুত্ব</option>
+                            <option value="medium">মাঝারি গুরুত্ব</option>
+                            <option value="low">সাধারণ</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">নির্ধারিত তারিখ</label>
+                    <input type="date" id="editTaskDate" class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none dark:[color-scheme:dark]">
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <button type="button" onclick="closeEditModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">বাতিল</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl text-sm font-semibold bg-brand-600 hover:bg-brand-700 text-white shadow-sm">সংরক্ষণ করুন</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== UNDO / NOTIFICATION TOAST ==================== -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-slate-900 dark:bg-slate-800 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700/70 flex items-center gap-3 pointer-events-auto">
+            <span id="toastMessage" class="text-sm font-medium">কাজটি মুছে ফেলা হয়েছে</span>
+            <button id="toastUndoBtn" onclick="undoDelete()" class="hidden text-xs font-bold uppercase tracking-wider text-brand-400 hover:text-brand-300 px-2 py-1 rounded bg-white/10">ফিরিয়ে আনুন (Undo)</button>
+        </div>
+    </div>
+
+    <!-- ==================== APPLICATION LOGIC ==================== -->
+    <script>
+        // --- State Management ---
+        const STORAGE_KEY = 'kajkorm_tasks_v1';
+        const THEME_KEY = 'kajkorm_theme_v1';
+
+        let tasks = [];
+        let currentFilter = 'all';
+        let lastDeletedTask = null;
+        let lastDeletedIndex = -1;
+        let toastTimeout = null;
+        let draggedTaskId = null;
+
+        // Category & Priority Metadata Dictionaries
+        const CATEGORIES = {
+            personal: { label: 'ব্যক্তিগত', bg: 'bg-indigo-50 dark:bg-indigo-500/15', text: 'text-indigo-600 dark:text-indigo-300', dot: 'bg-indigo-500' },
+            work:     { label: 'অফিস / কাজ', bg: 'bg-emerald-50 dark:bg-emerald-500/15', text: 'text-emerald-600 dark:text-emerald-300', dot: 'bg-emerald-500' },
+            study:    { label: 'পড়াশোনা', bg: 'bg-amber-50 dark:bg-amber-500/15', text: 'text-amber-600 dark:text-amber-300', dot: 'bg-amber-500' },
+            shopping: { label: 'বাজার / কেনাকাটা', bg: 'bg-pink-50 dark:bg-pink-500/15', text: 'text-pink-600 dark:text-pink-300', dot: 'bg-pink-500' }
+        };
+
+        const PRIORITIES = {
+            high:   { label: 'উচ্চ', badge: 'bg-rose-50 text-rose-600 border-rose-200/70 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/20', weight: 3 },
+            medium: { label: 'মাঝারি', badge: 'bg-amber-50 text-amber-600 border-amber-200/70 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/20', weight: 2 },
+            low:    { label: 'সাধারণ', badge: 'bg-slate-100 text-slate-600 border-slate-200/70 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700', weight: 1 }
+        };
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            setFormattedBengaliDate();
+            setDefaultDateInput();
+            loadTasks();
+            updateActiveSidebarUI();
+            renderTasks();
+            lucide.createIcons();
+        });
+
+        // Get Today's YYYY-MM-DD in local timezone
+        function getTodayISO() {
+            const now = new Date();
+            const offset = now.getTimezoneOffset() * 60000;
+            return new Date(now.getTime() - offset).toISOString().split('T')[0];
+        }
+
+        function setDefaultDateInput() {
+            document.getElementById('newTaskDate').value = getTodayISO();
+        }
+
+        // Display stylish Bengali Date in Header
+        function setFormattedBengaliDate() {
+            try {
+                const now = new Date();
+                const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+                const formatted = now.toLocaleDateString('bn-BD', options);
+                document.getElementById('currentDateDisplay').textContent = formatted;
+            } catch (e) {
+                document.getElementById('currentDateDisplay').textContent = new Date().toDateString();
+            }
+        }
+
+        // --- Theme Management ---
+        function initTheme() {
+            const savedTheme = localStorage.getItem(THEME_KEY);
+            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            const isDark = savedTheme ? savedTheme === 'dark' : prefersDark;
+            applyTheme(isDark);
+        }
+
+        function toggleTheme() {
+            const isDark = !document.documentElement.classList.contains('dark');
+            applyTheme(isDark);
+            localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+        }
+
+        function applyTheme(isDark) {
+            const html = document.documentElement;
+            const label = document.getElementById('themeLabel');
+            const icon = document.getElementById('themeIcon');
+            if (isDark) {
+                html.classList.add('dark');
+                label.textContent = 'ডার্ক মোড চালু';
+                icon.setAttribute('data-lucide', 'moon');
+            } else {
+                html.classList.remove('dark');
+                label.textContent = 'লাইট মোড চালু';
+                icon.setAttribute('data-lucide', 'sun');
+            }
+            lucide.createIcons();
+        }
+
+        // --- LocalStorage & Sample Data ---
+        function loadTasks() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    tasks = JSON.parse(raw);
+                } else {
+                    // Pre-populate helpful sample tasks on first visit
+                    const today = getTodayISO();
+                    tasks = [
+                        {
+                            id: 'sample-1',
+                            title: 'সকালের নাশতা ও দিনের কাজের পরিকল্পনা সাজানো',
+                            note: 'আজকের সবচেয়ে গুরুত্বপূর্ণ ৩টি কাজ অগ্রাধিকার ভিত্তিতে ঠিক করা',
+                            category: 'personal',
+                            priority: 'high',
+                            dueDate: today,
+                            important: true,
+                            completed: true,
+                            createdAt: Date.now() - 3600000
+                        },
+                        {
+                            id: 'sample-2',
+                            title: 'ক্লায়েন্ট প্রজেক্টের UI ডিজাইন রিভিউ ও ফিডব্যাক পাঠানো',
+                            note: 'ফিগমা ফাইল চেক করে দুপুর ২টার মধ্যে ইমেইল করতে হবে',
+                            category: 'work',
+                            priority: 'high',
+                            dueDate: today,
+                            important: true,
+                            completed: false,
+                            createdAt: Date.now() - 2400000
+                        },
+                        {
+                            id: 'sample-3',
+                            title: 'জাভাস্ক্রিপ্ট ও আধুনিক ওয়েব আর্কিটেকচার অনুশীলন',
+                            note: 'কমপক্ষে ১ ঘণ্টা প্র্যাকটিস কোডিং',
+                            category: 'study',
+                            priority: 'medium',
+                            dueDate: today,
+                            important: false,
+                            completed: false,
+                            createdAt: Date.now() - 1200000
+                        },
+                        {
+                            id: 'sample-4',
+                            title: 'সন্ধ্যায় বাসার জন্য ফল ও প্রয়োজনীয় বাজার কেনা',
+                            note: 'আপেল, খেজুর, দুধ এবং চা পাতা',
+                            category: 'shopping',
+                            priority: 'low',
+                            dueDate: today,
+                            important: false,
+                            completed: false,
+                            createdAt: Date.now()
+                        }
+                    ];
+                    saveTasks();
+                }
+            } catch (err) {
+                console.error('Error loading tasks:', err);
+                tasks = [];
+            }
+        }
+
+        function saveTasks() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+            } catch (err) {
+                console.error('Error saving tasks:', err);
+            }
+        }
+
+        // --- Mobile Sidebar Toggle ---
+        function toggleSidebar(open) {
+            const sidebar = document.getElementById('sidebar');
+            const backdrop = document.getElementById('sidebarBackdrop');
+            if (open) {
+                sidebar.classList.remove('-translate-x-full');
+                backdrop.classList.remove('hidden');
+            } else {
+                sidebar.classList.add('-translate-x-full');
+                backdrop.classList.add('hidden');
+            }
+        }
+
+        // --- Filter & Search ---
+        function setFilter(filter) {
+            currentFilter = filter;
+            updateActiveSidebarUI();
+            renderTasks();
+            if (window.innerWidth < 1024) toggleSidebar(false);
+        }
+
+        function updateActiveSidebarUI() {
+            const titles = {
+                'all': 'সব কাজ',
+                'today': 'আজকের কাজ',
+                'important': 'গুরুত্বপূর্ণ কাজসমূহ',
+                'completed': 'সম্পন্ন হওয়া কাজ',
+                'cat:personal': 'ব্যক্তিগত কাজ',
+                'cat:work': 'অফিস ও প্রজেক্ট',
+                'cat:study': 'পড়াশোনা ও শিক্ষা',
+                'cat:shopping': 'বাজার ও কেনাকাটা'
+            };
+
+            document.getElementById('viewTitle').textContent = titles[currentFilter] || 'সব কাজ';
+
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                const isSelected = btn.getAttribute('data-filter') === currentFilter;
+                if (isSelected) {
+                    btn.classList.add('bg-brand-50', 'dark:bg-brand-500/15', 'text-brand-700', 'dark:text-brand-300', 'font-semibold');
+                    btn.classList.remove('text-slate-600', 'dark:text-slate-400', 'hover:bg-slate-100', 'dark:hover:bg-slate-800/60');
+                } else {
+                    btn.classList.remove('bg-brand-50', 'dark:bg-brand-500/15', 'text-brand-700', 'dark:text-brand-300', 'font-semibold');
+                    btn.classList.add('text-slate-600', 'dark:text-slate-400', 'hover:bg-slate-100', 'dark:hover:bg-slate-800/60');
+                }
+            });
+        }
+
+        function clearSearch() {
+            const input = document.getElementById('searchInput');
+            input.value = '';
+            renderTasks();
+            input.focus();
+        }
+
+        // --- Task CRUD Operations ---
+        function toggleNoteInput() {
+            const wrapper = document.getElementById('noteInputWrapper');
+            wrapper.classList.toggle('hidden');
+            if (!wrapper.classList.contains('hidden')) {
+                document.getElementById('newTaskNote').focus();
+            }
+        }
+
+        function handleAddTask(e) {
+            e.preventDefault();
+            const titleInput = document.getElementById('newTaskTitle');
+            const noteInput = document.getElementById('newTaskNote');
+            const categoryInput = document.getElementById('newTaskCategory');
+            const priorityInput = document.getElementById('newTaskPriority');
+            const dateInput = document.getElementById('newTaskDate');
+
+            const title = titleInput.value.trim();
+            if (!title) return;
+
+            const newTask = {
+                id: 'task-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
+                title: title,
+                note: noteInput.value.trim(),
+                category: categoryInput.value,
+                priority: priorityInput.value,
+                dueDate: dateInput.value || getTodayISO(),
+                important: currentFilter === 'important',
+                completed: false,
+                createdAt: Date.now()
+            };
+
+            // If user is currently viewing a specific category, default to that category
+            if (currentFilter.startsWith('cat:')) {
+                newTask.category = currentFilter.split(':')[1];
+            }
+
+            tasks.unshift(newTask);
+            saveTasks();
+
+            // Reset form
+            titleInput.value = '';
+            noteInput.value = '';
+            document.getElementById('noteInputWrapper').classList.add('hidden');
+
+            renderTasks();
+            showToast('নতুন কাজ যোগ করা হয়েছে ✨', false);
+        }
+
+        function toggleTaskComplete(id) {
+            const task = tasks.find(t => t.id === id);
+            if (!task) return;
+            task.completed = !task.completed;
+            saveTasks();
+            renderTasks();
+        }
+
+        function toggleTaskImportant(id) {
+            const task = tasks.find(t => t.id === id);
+            if (!task) return;
+            task.important = !task.important;
+            saveTasks();
+            renderTasks();
+        }
+
+        function deleteTask(id) {
+            const idx = tasks.findIndex(t => t.id === id);
+            if (idx === -1) return;
+
+            lastDeletedTask = tasks[idx];
+            lastDeletedIndex = idx;
+            tasks.splice(idx, 1);
+            saveTasks();
+            renderTasks();
+            showToast('কাজটি মুছে ফেলা হয়েছে', true);
+        }
+
+        function undoDelete() {
+            if (!lastDeletedTask) return;
+            const insertIdx = lastDeletedIndex >= 0 && lastDeletedIndex <= tasks.length ? lastDeletedIndex : 0;
+            tasks.splice(insertIdx, 0, lastDeletedTask);
+            lastDeletedTask = null;
+            saveTasks();
+            renderTasks();
+            hideToast();
+        }
+
+        function clearCompletedTasks() {
+            const completedCount = tasks.filter(t => t.completed).length;
+            if (completedCount === 0) return;
+            tasks = tasks.filter(t => !t.completed);
+            saveTasks();
+            renderTasks();
+            showToast(`${toBengaliDigits(completedCount)}টি সম্পন্ন কাজ মুছে ফেলা হয়েছে`, false);
+        }
+
+        // --- Edit Modal Logic ---
+        function openEditModal(id) {
+            const task = tasks.find(t => t.id === id);
+            if (!task) return;
+
+            document.getElementById('editTaskId').value = task.id;
+            document.getElementById('editTaskTitle').value = task.title;
+            document.getElementById('editTaskNote').value = task.note || '';
+            document.getElementById('editTaskCategory').value = task.category;
+            document.getElementById('editTaskPriority').value = task.priority;
+            document.getElementById('editTaskDate').value = task.dueDate || '';
+
+            const modal = document.getElementById('editModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeEditModal() {
+            const modal = document.getElementById('editModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveEditedTask(e) {
+            e.preventDefault();
+            const id = document.getElementById('editTaskId').value;
+            const task = tasks.find(t => t.id === id);
+            if (!task) return;
+
+            task.title = document.getElementById('editTaskTitle').value.trim();
+            task.note = document.getElementById('editTaskNote').value.trim();
+            task.category = document.getElementById('editTaskCategory').value;
+            task.priority = document.getElementById('editTaskPriority').value;
+            task.dueDate = document.getElementById('editTaskDate').value;
+
+            saveTasks();
+            closeEditModal();
+            renderTasks();
+            showToast('কাজটি আপডেট করা হয়েছে', false);
+        }
+
+        // --- Drag and Drop Reordering ---
+        function handleDragStart(e, id) {
+            draggedTaskId = id;
+            e.currentTarget.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.currentTarget.classList.add('drag-over');
+        }
+
+        function handleDragLeave(e) {
+            e.currentTarget.classList.remove('drag-over');
+        }
+
+        function handleDrop(e, targetId) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('drag-over');
+            if (!draggedTaskId || draggedTaskId === targetId) return;
+
+            const fromIdx = tasks.findIndex(t => t.id === draggedTaskId);
+            const toIdx = tasks.findIndex(t => t.id === targetId);
+            if (fromIdx === -1 || toIdx === -1) return;
+
+            const [moved] = tasks.splice(fromIdx, 1);
+            tasks.splice(toIdx, 0, moved);
+            document.getElementById('sortSelect').value = 'manual';
+            saveTasks();
+            renderTasks();
+        }
+
+        function handleDragEnd(e) {
+            e.currentTarget.classList.remove('dragging');
+            document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+            draggedTaskId = null;
+        }
+
+        // --- Helper Formatting Functions ---
+        function toBengaliDigits(num) {
+            const bnDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+            return String(num).replace(/\d/g, d => bnDigits[d]);
+        }
+
+        function formatHumanDate(isoDate) {
+            if (!isoDate) return '';
+            const today = getTodayISO();
+            const tomorrowDate = new Date();
+            tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+            const offset = tomorrowDate.getTimezoneOffset() * 60000;
+            const tomorrow = new Date(tomorrowDate.getTime() - offset).toISOString().split('T')[0];
+
+            if (isoDate === today) return 'আজ';
+            if (isoDate === tomorrow) return 'আগামীকাল';
+
+            try {
+                const [y, m, d] = isoDate.split('-');
+                const dateObj = new Date(y, m - 1, d);
+                return dateObj.toLocaleDateString('bn-BD', { day: 'numeric', month: 'short' });
+            } catch {
+                return isoDate;
+            }
+        }
+
+        function escapeHTML(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // --- Stats & Progress Ring Update ---
+        function updateStatsAndCounts() {
+            const today = getTodayISO();
+            const total = tasks.length;
+            const completed = tasks.filter(t => t.completed).length;
+            const pending = total - completed;
+            const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
+
+            // Update Progress Ring
+            const circumference = 163.36; // 2 * pi * 26
+            const offset = circumference - (percent / 100) * circumference;
+            document.getElementById('progressRing').style.strokeDashoffset = offset;
+            document.getElementById('progressPercentText').textContent = `${toBengaliDigits(percent)}%`;
+
+            // Update Dashboard Numbers
+            document.getElementById('statTotal').textContent = toBengaliDigits(total);
+            document.getElementById('statCompleted').textContent = toBengaliDigits(completed);
+            document.getElementById('statPending').textContent = toBengaliDigits(pending);
+            document.getElementById('statDoneBadge').textContent = toBengaliDigits(completed);
+
+            // Dynamic Motivational Headline
+            const motivationEl = document.getElementById('motivationText');
+            if (total === 0) {
+                motivationEl.textContent = 'নতুন দিন, নতুন পরিকল্পনা শুরু করুন!';
+            } else if (percent === 100) {
+                motivationEl.textContent = 'অসাধারণ! আপনি সব কাজ সম্পন্ন করেছেন 🎉';
+            } else if (percent >= 50) {
+                motivationEl.textContent = 'দারুণ গতি! অর্ধেকের বেশি কাজ শেষ হয়েছে 🚀';
+            } else {
+                motivationEl.textContent = 'আজকের লক্ষ্য পূরণে এগিয়ে যান!';
+            }
+
+            // Show/Hide Clear Completed Button
+            const clearBtn = document.getElementById('clearCompletedBtn');
+            if (completed > 0) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+
+            // Update Sidebar Badges
+            document.getElementById('count-all').textContent = toBengaliDigits(total);
+            document.getElementById('count-today').textContent = toBengaliDigits(tasks.filter(t => t.dueDate === today && !t.completed).length);
+            document.getElementById('count-important').textContent = toBengaliDigits(tasks.filter(t => t.important && !t.completed).length);
+            document.getElementById('count-completed').textContent = toBengaliDigits(completed);
+
+            document.getElementById('count-personal').textContent = toBengaliDigits(tasks.filter(t => t.category === 'personal').length);
+            document.getElementById('count-work').textContent = toBengaliDigits(tasks.filter(t => t.category === 'work').length);
+            document.getElementById('count-study').textContent = toBengaliDigits(tasks.filter(t => t.category === 'study').length);
+            document.getElementById('count-shopping').textContent = toBengaliDigits(tasks.filter(t => t.category === 'shopping').length);
+        }
+
+        // --- Main Render Engine ---
+        function renderTasks() {
+            updateStatsAndCounts();
+
+            const searchQuery = document.getElementById('searchInput').value.trim().toLowerCase();
+            const sortBy = document.getElementById('sortSelect').value;
+            const today = getTodayISO();
+
+            // Toggle clear search button
+            const clearSearchBtn = document.getElementById('clearSearchBtn');
+            if (searchQuery.length > 0) {
+                clearSearchBtn.classList.remove('hidden');
+            } else {
+                clearSearchBtn.classList.add('hidden');
+            }
+
+            // 1. Filter Tasks
+            let filtered = tasks.filter(task => {
+                // View Filter
+                if (currentFilter === 'today' && task.dueDate !== today) return false;
+                if (currentFilter === 'important' && !task.important) return false;
+                if (currentFilter === 'completed' && !task.completed) return false;
+                if (currentFilter.startsWith('cat:')) {
+                    const cat = currentFilter.split(':')[1];
+                    if (task.category !== cat) return false;
+                }
+
+                // Search Filter
+                if (searchQuery) {
+                    const matchTitle = task.title.toLowerCase().includes(searchQuery);
+                    const matchNote = (task.note || '').toLowerCase().includes(searchQuery);
+                    if (!matchTitle && !matchNote) return false;
+                }
+
+                return true;
+            });
+
+            // 2. Sort Tasks
+            if (sortBy === 'newest') {
+                filtered.sort((a, b) => b.createdAt - a.createdAt);
+            } else if (sortBy === 'priority') {
+                filtered.sort((a, b) => {
+                    if (a.completed !== b.completed) return a.completed ? 1 : -1;
+                    return (PRIORITIES[b.priority]?.weight || 0) - (PRIORITIES[a.priority]?.weight || 0);
+                });
+            } else if (sortBy === 'dueDate') {
+                filtered.sort((a, b) => {
+                    if (a.completed !== b.completed) return a.completed ? 1 : -1;
+                    return (a.dueDate || '9999').localeCompare(b.dueDate || '9999');
+                });
+            }
+
+            const container = document.getElementById('taskListContainer');
+            const emptyState = document.getElementById('emptyState');
+
+            if (filtered.length === 0) {
+                container.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+
+            // 3. Generate HTML Cards
+            container.innerHTML = filtered.map(task => {
+                const cat = CATEGORIES[task.category] || CATEGORIES.personal;
+                const prio = PRIORITIES[task.priority] || PRIORITIES.medium;
+                const humanDate = formatHumanDate(task.dueDate);
+                const isOverdue = !task.completed && task.dueDate && task.dueDate < today;
+
+                return `
+                <article 
+                    draggable="true"
+                    ondragstart="handleDragStart(event, '${task.id}')"
+                    ondragover="handleDragOver(event)"
+                    ondragleave="handleDragLeave(event)"
+                    ondrop="handleDrop(event, '${task.id}')"
+                    ondragend="handleDragEnd(event)"
+                    class="task-item-enter group bg-white dark:bg-slate-900/95 hover:bg-slate-50/70 dark:hover:bg-slate-900 border border-slate-200/80 dark:border-slate-800/90 hover:border-brand-500/40 dark:hover:border-brand-500/40 rounded-2xl p-3.5 sm:p-4 shadow-xs hover:shadow-soft transition-all duration-200 flex items-start gap-3.5 ${task.completed ? 'opacity-65' : ''}">
+                    
+                    <!-- Drag Handle (Desktop Hover) -->
+                    <div class="hidden sm:flex items-center pt-1 text-slate-300 dark:text-slate-600 cursor-grab active:cursor-grabbing opacity-0 group-hover:opacity-100 transition-opacity" title="টেনে ক্রম পরিবর্তন করুন">
+                        <i data-lucide="grip-vertical" class="w-4 h-4"></i>
+                    </div>
+
+                    <!-- Custom Checkbox -->
+                    <div class="pt-0.5">
+                        <input type="checkbox" ${task.completed ? 'checked' : ''} onchange="toggleTaskComplete('${task.id}')" aria-label="Mark task complete" class="task-checkbox">
+                    </div>
+
+                    <!-- Main Task Info -->
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-start justify-between gap-2">
+                            <h4 onclick="toggleTaskComplete('${task.id}')" class="cursor-pointer text-base font-medium leading-snug break-words transition-all ${task.completed ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-100'}">
+                                ${escapeHTML(task.title)}
+                            </h4>
+                        </div>
+
+                        ${task.note ? `
+                            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 break-words leading-relaxed">
+                                ${escapeHTML(task.note)}
+                            </p>
+                        ` : ''}
+
+                        <!-- Badges Row: Category, Priority, Due Date -->
+                        <div class="flex flex-wrap items-center gap-2 mt-2.5">
+                            <!-- Category Pill -->
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium ${cat.bg} ${cat.text}">
+                                <span class="w-1.5 h-1.5 rounded-full ${cat.dot}"></span>
+                                ${cat.label}
+                            </span>
+
+                            <!-- Priority Badge -->
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border ${prio.badge}">
+                                ${prio.label}
+                            </span>
+
+                            <!-- Due Date -->
+                            ${humanDate ? `
+                                <span class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md ${isOverdue ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300' : 'text-slate-500 dark:text-slate-400 bg-slate-100/80 dark:bg-slate-800'}">
+                                    <i data-lucide="calendar" class="w-3 h-3"></i>
+                                    ${humanDate} ${isOverdue ? '(মেয়াদোত্তীর্ণ)' : ''}
+                                </span>
+                            ` : ''}
+                        </div>
+                    </div>
+
+                    <!-- Right Action Buttons -->
+                    <div class="flex items-center gap-1 flex-shrink-0">
+                        <!-- Star / Important Button -->
+                        <button onclick="toggleTaskImportant('${task.id}')" aria-label="Toggle Important" class="p-2 rounded-xl transition-colors ${task.important ? 'text-amber-500 bg-amber-50 dark:bg-amber-500/15' : 'text-slate-400 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-slate-800'}" title="গুরুত্বপূর্ণ চিহ্নিত করুন">
+                            <i data-lucide="star" class="w-4 h-4 ${task.important ? 'fill-amber-500' : ''}"></i>
+                        </button>
+
+                        <!-- Edit Button -->
+                        <button onclick="openEditModal('${task.id}')" aria-label="Edit Task" class="p-2 rounded-xl text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="সম্পাদনা করুন">
+                            <i data-lucide="pencil" class="w-4 h-4"></i>
+                        </button>
+
+                        <!-- Delete Button -->
+                        <button onclick="deleteTask('${task.id}')" aria-label="Delete Task" class="p-2 rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors" title="মুছে ফেলুন">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </article>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // --- Toast Notification System ---
+        function showToast(message, showUndo = false) {
+            const toast = document.getElementById('toastContainer');
+            const msgEl = document.getElementById('toastMessage');
+            const undoBtn = document.getElementById('toastUndoBtn');
+
+            msgEl.textContent = message;
+            if (showUndo) {
+                undoBtn.classList.remove('hidden');
+            } else {
+                undoBtn.classList.add('hidden');
+            }
+
+            toast.classList.remove('translate-y-24', 'opacity-0');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                hideToast();
+            }, 4500);
+        }
+
+        function hideToast() {
+            const toast = document.getElementById('toastContainer');
+            toast.classList.add('translate-y-24', 'opacity-0');
+        }
+    </script>
+</body>
+</html>
